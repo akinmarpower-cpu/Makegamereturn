@@ -261,8 +261,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
     if (platform === 'HTML5') {
       const dataToUse = await getOptimizedData();
+      if (!dataToUse) {
+        setCustomAlert({
+          title: 'Sin Datos',
+          message: t('export.noData') || 'No hay datos del proyecto',
+        });
+        return;
+      }
+      const filtered = applyExportDimensionFilter(dataToUse, { dimensionMode });
+      const threeVendorScript = await fetchLocalThreeVendorScript(filtered);
       const networkServerUrl = typeof window !== 'undefined' ? window.location.origin : '';
-      content = generateGameHTML(dataToUse, skipStartScreen, { dimensionMode, skipStartScreen, networkServerUrl });
+      content = generateGameHTML(dataToUse, skipStartScreen, {
+        dimensionMode,
+        skipStartScreen,
+        networkServerUrl,
+        threeVendorScript,
+      });
       if (!content) {
         setCustomAlert({
           title: 'Sin Datos',
@@ -320,8 +334,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleExportBoth = async () => {
     const dataToUse = await getOptimizedData();
+    if (!dataToUse) {
+      setCustomAlert({
+        title: 'Sin Datos',
+        message: t('export.noData') || 'No hay datos del proyecto',
+      });
+      return;
+    }
+    const filtered = applyExportDimensionFilter(dataToUse, { dimensionMode });
+    const threeVendorScript = await fetchLocalThreeVendorScript(filtered);
     const networkServerUrl = typeof window !== 'undefined' ? window.location.origin : '';
-    const htmlContent = generateGameHTML(dataToUse, skipStartScreen, { dimensionMode, skipStartScreen, networkServerUrl });
+    const htmlContent = generateGameHTML(dataToUse, skipStartScreen, {
+      dimensionMode,
+      skipStartScreen,
+      networkServerUrl,
+      threeVendorScript,
+    });
     if (!htmlContent) {
       setCustomAlert({
         title: 'Sin Datos',
@@ -329,7 +357,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       });
       return;
     }
-    const jsonContent = dataToUse ? JSON.stringify(applyExportDimensionFilter(dataToUse, { dimensionMode })) : '';
+    const jsonContent = JSON.stringify(filtered);
 
     const baseName = exportFileName.trim() || 'juego';
     const htmlFilename = baseName.toLowerCase().endsWith('.html') ? baseName : baseName + '.html';

@@ -990,9 +990,18 @@ const getExported3DRetryHelpersScript = (): string => [
     '                if (extra) {',
     '                    for (var k in extra) { matParams[k] = extra[k]; }',
     '                }',
-    '                if (obj.imageUrl && col === undefined) {',
+    '                var resolvedTexUrl = obj.imageUrl || "";',
+    '                if (!resolvedTexUrl && obj.assetId && typeof assets !== "undefined") {',
+    '                    var foundTexAsset = assets.find(function(a) { return String(a.id) === String(obj.assetId); });',
+    '                    if (foundTexAsset) resolvedTexUrl = foundTexAsset.url;',
+    '                }',
+    '                if (resolvedTexUrl && resolvedTexUrl.indexOf("data:") !== 0 && resolvedTexUrl.indexOf("http://") !== 0 && resolvedTexUrl.indexOf("https://") !== 0 && resolvedTexUrl.indexOf("/") !== 0 && resolvedTexUrl.indexOf("assets/") !== 0 && typeof assets !== "undefined") {',
+    '                    var foundTexByName = assets.find(function(a) { return String(a.id) === String(resolvedTexUrl) || a.name === resolvedTexUrl; });',
+    '                    if (foundTexByName) resolvedTexUrl = foundTexByName.url;',
+    '                }',
+    '                if (resolvedTexUrl && col === undefined) {',
     '                    try {',
-    '                        var tex = new THREE.TextureLoader().load(obj.imageUrl);',
+    '                        var tex = new THREE.TextureLoader().load(resolvedTexUrl);',
     '                        tex.colorSpace = THREE.SRGBColorSpace;',
     '                        matParams.map = tex;',
     '                        matParams.color = new THREE.Color(0xffffff);',
@@ -1193,10 +1202,21 @@ const getExported3DRetryHelpersScript = (): string => [
     '            var dbg = gl ? gl.getExtension("WEBGL_debug_renderer_info") : null;',
     '            var rendererStr = dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";',
     '            var isSw = /swiftshader|llvmpipe|software|mesa/i.test(rendererStr);',
-    '            var renderer = new THREE.WebGLRenderer({ antialias: !isSw, powerPreference: "high-performance" });',
+    '            var renderer = null;',
+    '            try {',
+    '                renderer = new THREE.WebGLRenderer({ antialias: !isSw, powerPreference: "high-performance" });',
+    '            } catch (eGl1) {',
+    '                try {',
+    '                    renderer = new THREE.WebGLRenderer({ antialias: false });',
+    '                } catch (eGl2) {',
+    '                    return null;',
+    '                }',
+    '            }',
     '            var maxDpr = (window.projectData && window.projectData.fourKRendering) ? 2.5 : (window.projectData && window.projectData.hdRendering ? 2 : 1.5);',
     '            renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, maxDpr));',
-    '            renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);',
+    '            var initW = Math.max(1, container.clientWidth || window.innerWidth || 1024);',
+    '            var initH = Math.max(1, container.clientHeight || window.innerHeight || 768);',
+    '            renderer.setSize(initW, initH);',
     '            renderer.outputColorSpace = THREE.SRGBColorSpace;',
     '            renderer.toneMapping = THREE.ACESFilmicToneMapping;',
     '            renderer.toneMappingExposure = 1.05;',
@@ -1208,11 +1228,13 @@ const getExported3DRetryHelpersScript = (): string => [
     '            var tScene = new THREE.Scene();',
     '            tScene.background = new THREE.Color(runtimeBackgroundColor || "#111827");',
     '            if (lib.RoomEnvironment) {',
-    '                var pmrem = new THREE.PMREMGenerator(renderer);',
-    '                var envTarget = pmrem.fromScene(new lib.RoomEnvironment(), 0.04);',
-    '                tScene.environment = envTarget.texture;',
+    '                try {',
+    '                    var pmrem = new THREE.PMREMGenerator(renderer);',
+    '                    var envTarget = pmrem.fromScene(new lib.RoomEnvironment(), 0.04);',
+    '                    tScene.environment = envTarget.texture;',
+    '                } catch (eEnv) {}',
     '            }',
-    '            var tCam = new THREE.PerspectiveCamera(55, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 600), 0.1, 400);',
+    '            var tCam = new THREE.PerspectiveCamera(55, initW / Math.max(1, initH), 0.1, 400);',
     '            tCam.position.set(0, 7, 12);',
     '            tCam.lookAt(0, 0, 0);',
     '            var controls = lib.OrbitControls ? new lib.OrbitControls(tCam, renderer.domElement) : null;',
@@ -3035,10 +3057,17 @@ const getExported3DRetryHelpersScript = (): string => [
     '                    };',
     '                });',
     '                if (!eng.renderer.userData) eng.renderer.userData = {};',
+    '                var container3d = document.getElementById("game3d-container");',
+    '                var targetRenW = Math.max(1, (container3d && container3d.clientWidth) || window.innerWidth || 1024);',
+    '                var targetRenH = Math.max(1, (container3d && container3d.clientHeight) || window.innerHeight || 768);',
     '                var renSize = eng.renderer.userData._r2dSizeVec || (eng.renderer.userData._r2dSizeVec = new eng.THREE.Vector2());',
     '                if (typeof eng.renderer.getSize === \'function\') eng.renderer.getSize(renSize);',
-    '                var renW = Math.max(1, renSize.x || container.clientWidth || window.innerWidth || 1024);',
-    '                var renH = Math.max(1, renSize.y || container.clientHeight || window.innerHeight || 768);',
+    '                if (Math.round(renSize.x) !== Math.round(targetRenW) || Math.round(renSize.y) !== Math.round(targetRenH)) {',
+    '                    eng.renderer.setSize(targetRenW, targetRenH);',
+    '                    renSize.set(targetRenW, targetRenH);',
+    '                }',
+    '                var renW = Math.max(1, renSize.x || targetRenW);',
+    '                var renH = Math.max(1, renSize.y || targetRenH);',
     '                if (typeof playerWindowsEnabled !== "undefined" && playerWindowsEnabled && typeof computePlayerViewports === "function") {',
     '                    if (eng.controls) eng.controls.enabled = false;',
     '                    var topRes3 = (typeof MP_WINDOW_TOP_RESERVE !== "undefined") ? MP_WINDOW_TOP_RESERVE : 46;',
@@ -3096,8 +3125,10 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
     const has3DScenes = Boolean(filteredProjectData.scenes?.some(s => getSceneDimension(s) === '3d'));
     const exported3DScript = has3DScenes ? getExported3DRetryHelpersScript() : `
         let isCurrentScene3D = false;
+        let threeEngine = null;
         let camera3DRuntime = { mode: "thirdPerson", offset: { x: 0, y: 5, z: 9 }, fogEnabled: false, fogColor: "#111827", fogDensity: 0.02, skyboxImageUrl: "", movementEnabled: true, rightStickEnabled: false, rightStickSensitivity: 2.4 };
         let gamepadRightStick = { x: 0, y: 0 };
+        function ensureThreeEngine() { return null; }
         function resolveSceneIs3D() { return false; }
         function clearThreeMeshes() {}
         function stepAndRender3D() {}
@@ -3396,7 +3427,6 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
         const getUiLayerKey = (layerName) => String(layerName || '').trim().toLowerCase();
 
         let uiLayerStatesBySlot = {};
-        let uiLayerStates = {};
 
         function initUILayersForScene(sc) {
             uiLayerStatesBySlot = {};
@@ -10961,6 +10991,13 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
             }
 
             updateViewportBadgesOverlay([], [], 0, 0);
+            if (!ctx) {
+                updateUIDOMElements();
+                if (sceneGeneration === loopGen) {
+                    animationFrameId = requestAnimationFrame(gameLoop);
+                }
+                return;
+            }
             const isPixelArt = currentScene?.pixelArt === true || window.projectData?.pixelArt === true;
             const isSmoothGraphics = !isPixelArt;
             ctx.imageSmoothingEnabled = isSmoothGraphics;
@@ -11280,6 +11317,10 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
 
         function renderSingleFrame() {
             try {
+                if (!ctx) {
+                    setupUI();
+                    return;
+                }
                 const isPixelArt = currentScene?.pixelArt === true || window.projectData?.pixelArt === true;
                 ctx.imageSmoothingEnabled = !isPixelArt;
                 if (!isPixelArt) ctx.imageSmoothingQuality = 'high';
@@ -11783,6 +11824,9 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
             }));
 
             Promise.allSettled(assetPromises).then(() => {
+                if (!isGameStarted && !isCurrentScene3D) {
+                    renderSingleFrame();
+                }
                 const glbModelUrls = [];
                 allScenes.forEach(sc => (sc.gameObjects || []).forEach(o => { if (o.modelUrl) glbModelUrls.push(o.modelUrl); }));
                 globalObjects.forEach(o => { if (o.modelUrl) glbModelUrls.push(o.modelUrl); });
@@ -12746,11 +12790,29 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
                  uiContainer.style.height = Math.round(newCanvasHeight) + 'px';
                  uiContainer.style.width = Math.round(newCanvasWidth) + 'px';
              }
+             if (typeof threeEngine !== 'undefined' && threeEngine && threeEngine.renderer && isCurrentScene3D) {
+                 const c3d = document.getElementById('game3d-container');
+                 const w3 = Math.max(1, (c3d && c3d.clientWidth) || w);
+                 const h3 = Math.max(1, (c3d && c3d.clientHeight) || h);
+                 if (threeEngine.camera) {
+                     threeEngine.camera.aspect = w3 / h3;
+                     threeEngine.camera.updateProjectionMatrix();
+                 }
+                 threeEngine.renderer.setSize(w3, h3);
+             }
              setupUI();
              updateUIDOMElements();
         }
 
         window.addEventListener('resize', applyResponsiveViewportLayout);
+        window.addEventListener('r2d-three-ready', () => {
+            if (isCurrentScene3D) {
+                const engReady = ensureThreeEngine();
+                if (engReady && !isGameStarted && typeof stepAndRender3D === 'function') {
+                    stepAndRender3D(0.016, {});
+                }
+            }
+        });
         
         const initGameBoot = () => {
             applyResponsiveViewportLayout();
@@ -13018,10 +13080,17 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
     };
 
     const minifiedEngine = minifyJS(gameEngineScript);
-    const useLocalThree = has3DScenes && Boolean(options?.useLocalThreeVendor || options?.threeVendorScript);
-    const threeModuleScripts = has3DScenes ? (useLocalThree
+    const useVendorSrc = has3DScenes && Boolean(options?.useLocalThreeVendor);
+    const inlineThreeVendor = has3DScenes && !useVendorSrc && Boolean(options?.threeVendorScript);
+    const safeInlineThreeScript = inlineThreeVendor
+        ? String(options!.threeVendorScript).replace(/<\/script/gi, '<\\/script')
+        : '';
+    const threeModuleScripts = has3DScenes ? (useVendorSrc
         ? `
     <script src="vendor/three-bundle.min.js"></script>`
+        : inlineThreeVendor
+        ? `
+    <script>${safeInlineThreeScript}</script>`
         : `
     <script type="importmap">
     {
@@ -13038,6 +13107,7 @@ export const generateGameHTML = (projectData?: ProjectData | null, instantStartO
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
         window.__R2D_THREE__ = { THREE, OrbitControls, RoomEnvironment, GLTFLoader, SkeletonUtils };
+        window.dispatchEvent(new CustomEvent('r2d-three-ready'));
     </script>`) : '';
 
     return `<!DOCTYPE html>
